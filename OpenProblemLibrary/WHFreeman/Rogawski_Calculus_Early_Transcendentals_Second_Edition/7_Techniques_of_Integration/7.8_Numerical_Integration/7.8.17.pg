@@ -14,83 +14,78 @@
 ## KEYWORDS('calculus', 'integration', 'integral', 'numerical', 'numerical integration')
 
 DOCUMENT();
-loadMacros(
-  "PGstandard.pl",
-  "PGchoicemacros.pl",
-  "Parser.pl",
-  "freemanMacros.pl",
-  "PGcourse.pl"
-);
-$context = Context();
+loadMacros('PGstandard.pl', 'PGML.pl', 'PGchoicemacros.pl', 'PGcourse.pl');
 
-TEXT(beginproblem());
+Context('Numeric');
 
-$a = random(-1,1,1);
-$d = 1; # could be randomized, but it'd require re-writing some stuff below
-$b = $a + $d;
-$base = random(2,5,1); # the problem has a base of e, but let's randomize that
-$Nhalves = 3; # could be randomized
-$N = 2 * $Nhalves; # insures $N even
+do {
+    $a = random(-2, 1);
+    $b = random(-1, 4);
+} until $b > $a;
+
+$base = random(2, 5);    # the problem has a base of e, but let's randomize that
+$n    = random(6, 12, 2);
+$dx   = ($b - $a) / $n;
 
 $f = Formula("($base)^(-x^2)");
 
-$dx = Compute("($b - $a) / $N");
-
-# for show
-$lendnum = $a * $N;
-$llendnum = $lendnum + $d;
-$lllendnum = $llendnum + $d;
-$rendnum = $b * $N;
-
-# compute the sum, and it's display string
-$sum = $f->eval(x=>$a) + $f->eval(x=>$b);
-$sumfirsttex = "$base^{-($a)^2}+";
-$sumlasttex = "$base^{-($b)^2}";
-$summidtex = "";
-for($idx = 1; $idx < $N; $idx++){
-  $const = (($idx % 2 == 0) ? 2 : 4);
-  $evalat = $a + $idx * $dx;
-  $val = $const * $f->eval(x=>$evalat);
-  $sum += $val;
-  $numerator = $a*$N + $d*$idx;
-  $summidtex .= "$base^{-($numerator/$N)^2}+";
+$sumS = 0;
+for my $k (0 .. $n / 2) {
+    $sumS += $f->eval(x => $a + $dx * $k) + 4 *
+        $f->eval(x => $a + $dx * ($k + 1) + $f->eval(x => $a + $dx * ($k + 2)));
 }
-$sumtex = $sumfirsttex . $summidtex . $sumlasttex;
 
-# the multiple at the front of S_N
-$ans = Compute("(1/3)*(1/$N)*$sum");
+$simp = $sumS * $dx / 3;
 
-Context()->texStrings;
-BEGIN_TEXT
-\{ textbook_ref_exact("Rogawski ET 2e", "7.8","17") \}
-$PAR
-Calculate the integral approximation \(S_{$N}\) for
-\[ \int_{$a}^{$b} $f\, dx. \]
-$PAR
-\(S_{$N}=\) \{ans_rule()\}
-END_TEXT
-Context()->normalStrings;
+BEGIN_PGML
 
-ANS($ans->cmp);
+Calculate the integral approximation [` S_{[$n]} `] for [`` \int^{[$b]}_{[$a]} [$f]\, dx. ``]
 
-Context()->texStrings;
+    [` S_{[$n]}= \; `] [_]{$simp}
+END_PGML
 
-SOLUTION(EV3(<<'END_SOLUTION'));
-$PAR
-$SOL
-$PAR
-Let \(f(x)=$f\). We divide \([$a,$b]\) into \($N\) subintervals of length
-\[ \Delta x=\frac{$b-$a}{$N}=\frac{1}{$N} \]
-with endpoints \($a=\frac{$lendnum}{$N},\frac{$llendnum}{$N},\frac{$lllendnum}{$N},\ldots,\frac{$rendnum}{$N}=$b\). With this data we get
-\[
-\begin{array}{rcl}
-S_{$N}
-&=& \frac{1}{3}\left(\frac{1}{$N}\right) \left[ $sumtex \right] \\
-&\approx& $ans
-\end{array}
-\]
-END_SOLUTION
+$simp_rows = [
+    map { [
+        $_,
+        Real($a + $dx * $_),
+        Real($f->eval(x => $a + $dx * $_)),
+        $_ % $n == 0 ? 1 : $n % 2 == 0 ? 4 : 2,
+        Real(
+            ($_ % $n == 0 ? 1 : $n % 2 == 0 ? 4 : 2) *
+                $f->eval(x => $a + $dx * $_)
+        )
+    ] } (0 .. $n)
+];
+
+BEGIN_PGML_SOLUTION
+Let [``f(x)=[$f]``]. We take the estimate of the integral using [`S_{[$n]}`], the Simpson's Rule estimate of the integral with [$n] subdivisions. Since [`n=[$n]`],
+[```\Delta x=\frac{[$b]-[$a]}{[$n]}=\frac{[@ $b-$a @]*}{[$n]}```]
+[```x_i=[$a]+i\Delta x=[$a]+i\frac{[@ $b-$a @]*}{[$n]}\:(i=0,\ldots,[$n])```]
+[```y_i=f([$a]+i\Delta x)= 5^{[$a]+i([$b-$a])/[$n]}```]
+[```
+\begin{aligned}
+S_{[$n]}=&\frac13\Delta x(y_0 +4y_1+2y_2
+[@ my $str='';
+foreach $i(2..($n/2-1)){
+  $str=$str.'\cr &\qquad\qquad +4y_{'.(2*$i-1).'}+2y_{'.(2*$i).'}';
+}
+$str=$str.'\cr & \qquad\qquad + 4y_{'.($n-1).'}+y_{'.($n).'})';
+$str @]*
+\end{aligned}```]
+We have the table of approximations:
+[@ put_table @]*
+
+[#
+        [.[`i`].][.[`x_i`].][.[`y_i`].] [.[`k_i`].] [.[`k_i y_i.]*{headerrow => 1}
+        [..]*{rows => $simp_rows}
+        [. Total .]{colspan => 4}[. [$sumS] .]
+    #]
+
+From this, [`S_{[$n]}`] is [``\frac{\Delta x}{3} = \frac{[@ $b-$a @]*}{[@ 3*$n @]*}``]
+of the sum of the last column in the above table.
+
+[``` S_{[$n]} = \frac{[$b-$a]}{[$n*3]} \left([$sumS]\right) = [$simp].```]
+
+END_PGML_SOLUTION
 
 ENDDOCUMENT();
-
-
