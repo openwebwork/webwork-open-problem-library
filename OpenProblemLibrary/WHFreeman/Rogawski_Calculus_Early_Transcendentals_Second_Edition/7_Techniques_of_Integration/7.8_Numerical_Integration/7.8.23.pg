@@ -14,116 +14,68 @@
 ## KEYWORDS('calculus', 'integration', 'integral', 'numerical', 'numerical integration', 'disk', 'disk method')
 
 DOCUMENT();
-loadMacros(
-  "PGstandard.pl",
-  "PGchoicemacros.pl",
-  "Parser.pl",
-  "freemanMacros.pl",
-  "PGcourse.pl"
-);
-$context = Context();
+loadMacros('PGstandard.pl', 'PGML.pl', 'PGcourse.pl');
 
-TEXT(beginproblem());
-
-#($a, $b, $ans) = @{ list_random([],
-#                                []
-#) };
+Context('Numeric');
 
 $a = 0;
 $b = pi / 2;
 
-$c = Real(random(1, 4, 1));
+$c = random(1, 4);
 
-$df = Formula("cos(x) ** $c")->reduce;
-$f = Formula("$df ** 2");
-$k2 = 1;
+$f =
+    random(0, 1) == 0
+    ? Formula("cos(x)^$c")->reduce
+    : Formula("sin(x)^$c")->reduce;
+$fsq = Formula("$f^2");
 
-$N = 8;
+$n  = random(6, 12, 2);
+$dx = ($b - $a) / $n;
 
-$dx = Formula("($b - $a) / $N")->reduce();
-
-$t_ans = Formula("0");
-$t_ans += $f->eval(x=>$a) + $f->eval(x=>$b);
-for ($j = 1; $j < $N; $j++)
-{
-    $t_ans += 2 * $f->eval(x=>($a + $j * $dx->eval()));
+$sumM = 0;
+for my $k (0 .. $n - 1) {
+    $sumM += $fsq->eval(x => $a + $dx * ($k + 0.5));
 }
-$t_ans *= Formula("(1 / 2) * $dx");
+$mid = pi * $sumM * $dx;
 
-$m_ans = Formula("0");
-for ($j = 1; $j <= $N; $j++)
-{
-    $m_ans += $f->eval(x=>($a + ($j - (1.0/2.0)) * $dx->eval()));
-}
-$m_ans *= $dx;
+BEGIN_PGML
 
-$t_err = ($k2 * ($b - $a)**3) / (12 * $N**2);
-$m_err = ($k2 * ($b - $a)**3) / (24 * $N**2);
+Calculate the approximation to the volume of the solid obtained by rotating [`y= [$f] `] about the x-axis over the interval [`` \left[ 0, \frac{\pi}{2} \right] ``].
 
-@e = ();
-for ($i = 0; $i <= $N; $i++)
-{
-    $e[$i] = $a + $dx->eval() * $i;
-}
+Use the midpoint method, with [`N = [$n]`].
 
-@m = ();
-for ($i = 1; $i <= $N; $i++)
-{
-    $m[$i - 1] = $a + $dx->eval() * ($i - (1/2));
-}
+[` V \approx `] [_]{$mid}
+END_PGML
 
-@t_list = ();
-for ($i = 0; $i <= $N; $i++)
-{
-    $t_list[$i] = $f->substitute(x=>$e[$i]);
-    if ($i != 0 && $i != $N)
-    {
-        $t_list[$i] *= 2;
-    }
-}
+$midpoint_rows = [
+    map { [ $_, $a + $dx * ($_ + 0.5),
+        $fsq->eval(x => $a + $dx * ($_ + 0.5)) ] } (0 .. $n - 1)
+];
 
-@m_list = ();
-for ($i = 0; $i < $N; $i++)
-{
-    $m_list[$i] = $f->substitute(x=>$m[$i]);
-}
-
-Context()->texStrings;
-BEGIN_TEXT
-\{ textbook_ref_exact("Rogawski ET 2e", "7.8","23") \}
-$PAR
-Calculate the approximation to the volume of the solid obtained by rotating y = \( $df \) about the x-axis over the interval \( \left[ 0, \frac{\pi}{2} \right] \).
-$PAR
-Use the midpoint method, with N = $N.
-$PAR
-\( V \approx \) \{ans_rule()\}
-END_TEXT
-Context()->normalStrings;
-
-$m_ans *= pi;
-ANS($m_ans->cmp);
-
-
-Context()->texStrings;
-SOLUTION(EV3(<<'END_SOLUTION'));
-$PAR
-$SOL
-$PAR
+BEGIN_PGML_SOLUTION
 Using the disk method, the volume is given by
-$PAR
-\( V = \int^{\frac{\pi}{2}}_{0}{\pi r^2 \, dx} = \pi \int^{\frac{\pi}{2}}_{0}{{\left( $df \right)}^2 \, dx} \)
-$PAR
-which can be estimated as \( \pi \left[ M_{$N} \right] \).
-$PAR
-Let \( f(x) = \cos^{\{$c * 2\}}(x) \).  We divide [$a, \(\frac{\pi}{2}\)] into $N subintervals of width
-$PAR
-\( \Delta x = \frac{$b - $a}{$N} = $dx \)
-$PAR
-with midpoints \( c_j \) = \{join(", ", @m)\}.  With this data, we get
-$PAR
-\( V \approx \pi \cdotp M_{$N} = \pi \left[ \Delta x \left( f(c_1) + ... + f(c_N) \right) \right] = \pi \left[ $dx \left( \{ join(" + ", @m_list) \} \right) \right] = $m_ans \)
-END_SOLUTION
+
+[``` V = \int^{\frac{\pi}{2}}_{0}{\pi r^2 \, dx} = \pi \int^{\frac{\pi}{2}}_{0}{{\left( [$f] \right)}^2 \, dx} ```]
+which can be estimated as [`` V \approx \pi M_{[$n]}.``]
+
+Let [` f(x) = [$fsq]. `]  We divide [`\left[0,\frac{\pi}{2}\right]`] into [`[$n]`] subintervals of width
+
+[` \Delta x = \frac{[$b] - [$a]}{[$n]} = [$dx] `]
+
+The following table is helpful in calculating: 
+
+ [#
+            [.[`i`].][.[`x_i + \frac{\Delta x}{2}`].][.[`y_i`].]*{headerrow => 1}
+            [..]*{rows => $midpoint_rows}
+            [. Sum .]{colspan => 2}[. [$sumM] .]
+        #]{align => 'lll'}
+
+[`M_{[$n]}`] is the sum above multiplied by [`\Delta x`] or 
+
+[``` M_{[$n]} = [$dx]([$sumM]) = [$sumM*$dx].```]
+and then [`V`] is this mulitplied by [`\pi`] or 
+[``` V \approx \pi M_{[$n]} = [$sumM*$dx]\pi = [$mid].```]
+
+END_PGML_SOLUTION
 
 ENDDOCUMENT();
-
-
