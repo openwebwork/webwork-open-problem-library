@@ -14,212 +14,110 @@
 ## KEYWORDS('calculus', 'integration', 'integral', 'numerical', 'numerical integration')
 
 DOCUMENT();
-loadMacros(
-  "PGstandard.pl",
-  "PGchoicemacros.pl",
-  "Parser.pl",
-  "freemanMacros.pl",
-  "PGcourse.pl"
+loadMacros('PGstandard.pl', 'PGML.pl', 'PGchoicemacros.pl', 'PGcourse.pl');
+
+Context('Numeric')->flags->set(
+    tolerance => 1,
+    tolType   => 'relative',
+    format    => '%0.9g'
 );
-$context = Context();
-
-TEXT(beginproblem());
-
-#($a, $b, $ans) = @{ list_random([],
-#                                []
-#) };
 
 $a = 0;
-
-# $d =  Real(list_random(3, 4, 8));
-
-# we can randomize more with the following: 
- $d=random(3,10,1);
-
+$d = random(3, 10, 1);
 
 $b = pi / $d;
-$c = Real(random(2, 4, 1));
+$c = Real(random(2, 4));
 
-# We can prescribe more precision.
-Context()->flags->set( tolerance => 1,
-	tolType => 'relative',
- 	format => '%0.9g');
+$f = Compute("sec^($c)(x)");
 
-sub myfunc{
-   $x=shift;
-   return (sec($x)**$c);
+$n  = random(4, 8, 2);
+$dx = ($b - $a) / $n;
+
+($sumT, $sumM) = (0, 0);
+for my $k (0 .. $n - 1) {
+    $sumM += $f->eval(x => $a + $dx * ($k + 0.5));
+    $sumT += $f->eval(x => $a + $k * $dx) + $f->eval(x => $a + ($k + 1) * $dx);
 }
 
-$n = random(4,8,2);
+$trap = $sumT * $dx / 2;
+$mid  = $sumM * $dx;
 
-$I=$b-$a;
-$nd = $n*$d;
-$tnd = 2*$n*$d;
+BEGIN_PGML
 
+Calculate the integral approximations [` T_{[$n]} `] and [` M_{[$n]} `] for
+[`` \int^{\pi/[$d]}_{[$a]} [$f]\, dx ``].  
+Your answers must be accurate to 8 decimal places.
 
-$sum=Real(myfunc($a)+myfunc($b));
-$delta=$I/$n;
-foreach $j(1..($n-1)){
-   $sum+=(2*myfunc($a+$j*$delta));
-}
-$tablesum=$sum;
-$sum*=$delta/2;
+a) [` T_{[$n]} = \; `] [_]{$trap}
 
-$msum=0;
+b) [` M_{[$n]} = \; `] [_]{$mid}
+END_PGML
 
-foreach $j(1..($n)){
-   $msum+=myfunc($a+($j-0.5)*$delta);
-}
-$mtablesum=$msum;
-$msum*=$delta;
+$trap_rows = [
+    map { [
+        $_,
+        $a + $dx * $_,
+        $f->eval(x => $a + $dx * $_),
+        $_ % $n == 0 ? 1 : 2,
+        ($_ % $n == 0 ? 1 : 2) * $f->eval(x => $a + $dx * $_)
+    ] } (0 .. $n)
+];
 
+$midpoint_rows = [
+    map { [
+        $_, $a + $dx * ($_ + 0.5), $f->eval(x => $a + $dx * ($_ + 0.5)) ] }
+        (0 .. $n - 1)
+];
 
-ANS(num_cmp($sum, relTol=>0.00001 ));
-ANS(num_cmp($msum, relTol=>0.00001 ));
+BEGIN_PGML_SOLUTION
+a) We have [`f(x)=[$f]`].  We estimate  the integral [`` \int^{\pi/[$d]}_{[$a]} [$f]\, dx ``] using Trapezoidal Rule with [$n] subdivisions. Since [`n=[$n]`],
+    [```\Delta x=\frac{[$b]-[$a]}{[$n]}=\frac{[@ $b-$a @]*}{[$n]}```]
+    [```x_i=[$a]+i\Delta x=[$a]+i\frac{[@ $b-$a @]*}{[$n]}\:(i=0,\ldots,[$n])```]
+    [```y_i=f([$a]+i\Delta x)=\sec^{[$c]}\left([$a]+i\frac{[@ $b-$a @]*}{[$n]}\right)```]
+    [```
+    \begin{aligned}
+    T_{[$n]}& = \frac{\Delta x}{2}\left( [@ join('+', map {"y_$_"} (0..$n)) @] \right)
+    \end{aligned}```]
+    We have the table of approximations:
+    
+    [#
+        [.[`i`].][.[`x_i`].][.[`y_i`].] [.[`k_i`].] [.[`k_i y_i.]*{headerrow => 1}
+        [..]*{rows => $trap_rows}
+        [. Total .]{colspan => 4}[. [$sumT] .]
+    #]
+    
+    From this, [`T_{[$n]}`] is [``\frac{\Delta x}{2} = \frac{[@ $b-$a @]*}{[@ 2*$n @]*}``]
+    of the sum of the last column in the above table.
+    
+    
+    Thus,
+    [``` T_{[$n]} =  \frac{[@ $b-$a @]*}{[@ 2*$n @]*} \left([$sumT]\right) = [$trap] ```]
 
+b) For the midpoint rule: 
+    [```m_i=[$a]+\left(i-\frac{1}{2}\right)\Delta x=[$a]+\left(i-\frac{1}{2}\right)\frac{[@ $b-$a @]*}{[$n]}\:(i=1,2,\ldots,[$n])```]
+    [```z_i=f(m_{i})=\sec^{[$c]}([$a]+\left(i-\frac{1}{2}\right)\Delta x)=\sec^{[$c]}\left([$a]+(i-\frac{1}{2})\frac{[@ $b-$a @]*}{[$n]}\right)```]
+    
+    [```
+    \begin{aligned}
+    M_{[$n]}=&\Delta x\left([@ join('+', map {"z_$_"} (0..$n)) @]\right)
+    \end{aligned}```]
+    We have the table of approximations:
+    
+        [#
+            [.[`i`].][.[`x_i + \frac{\Delta x}{2}`].][.[`y_i`].]*{headerrow => 1}
+            [..]*{rows => $midpoint_rows}
+            [. Total .]{colspan => 2}[. [$sumM] .]
+        #]{align => 'lll'}
+    
+    From this, [`M_{[$n]}`] is [``\Delta x = \frac{[@ $b-$a @]*}{[@ $n @]*}``] of the sum of the last column in the above table.
+    
+     
+    Thus, 
+    [```
+    \begin{aligned} 
+    M_{[$n]}& =  \frac{[@ $b-$a @]*}{[@ $n @]*}\left( [$sumM]\right) = [$mid] 
+    \end{aligned} ```] 
 
-sub put_table{
-  my $t='<div align="center"><table border="1"><tr><td>i</td><td>x<sub>i</td><td>y<sub>i</td><td>times</td><td>y<sub>i</sub>  2y<sub>i</sub></td></tr>';
-  my $s='$BR \[\begin{array}{|c|c|c|c|l|} \hline i & x_{i}  &  y_{i} & \times & y_{i} \hspace{.2in} 2y_{i} \cr \hline ';
-
-  my $yi=0;
-  my $mi=0;
-  my $wi=0;
-  foreach $i(0..$n){
-    $yi=Real(myfunc($a+$i*$delta));
-    $mi = (($i==0 || $i == $n)?1:2);
-    $wi = $mi*$yi;
-    $t=$t."<tr><td>$i</td><td>($i pi)/{$nd)</td><td>$yi</td><td>$mi</td><td> $wi </td></tr>";
-    $s=$s."  $i & \frac{$i\pi}{$nd} & $yi & $mi y_{$i} & $wi \cr \hline";
-  }
-  $t=$t.'<tr><td></td><td></td><td>Total</td><td></td><td>$tablesum</td></tr></table></div> $BR';
-  $s=$s."\multicolumn{4}{|c|}{\mbox{Total}}&    \multicolumn{1}{|l|}{$tablesum}\cr\hline\end{array}\] $BR";
-  # default searches.
-    if ($displayMode eq "TeX") {
-        return $s }
-   else {return $t    }
-}
-
-
-sub put_mtable{
-  my $t='<div align="center"><table border="1"><tr><td>i</td><td>x<sub>i</td><td>y<sub>i</td></tr>';
-  my $s='$BR \[\begin{array}{|c|l|l|} \hline i & x_{i}  &  y_{i} \cr \hline ';
-  my $xi=0;
-  my $yi=0;
-  foreach $i(1..$n){
-    $xi=2*$i-1;
-    $yi=Real(myfunc($a+($i-0.5)*$delta));
-    $t=$t."<tr><td>$i</td><td>($xi pi)/$tnd </td><td>$yi</td></tr>";
-    $s=$s." $i & \frac{$xi\pi}{$tnd}  & $yi  \cr \hline";
-  }
-  $t=$t.'<tr><td></td><td>Total</td><td>$tablesum</td></tr></table></div> $BR';
-  $s=$s."\multicolumn{2}{|c|}{\mbox{Total}}&    \multicolumn{1}{|l|}{$mtablesum}\cr\hline\end{array}\] $BR";
-  # default searches.
-    if ($displayMode eq "TeX") {
-        return $s }
-   else {return $t    }
-}
-
-
-Context()->texStrings;
-
-BEGIN_TEXT
-\{ textbook_ref_exact("Rogawski ET 2e", "7.8","8") \}
-$PAR
-Calculate the integral approximations \( T_{$n} \) and \( M_{$n} \) for
-$PAR
-\( \int^{\frac{\pi}{$d}}_{$a} \sec^{$c} x \, dx \).
-$PAR
-\( T_{$n} \) = \{ans_box( 3,80)\}
-$PAR
-\( M_{$n} \) = \{ans_box( 3,80)\}
-END_TEXT
-Context()->normalStrings;
-
-
-
-
-Context()->texStrings;
-SOLUTION(EV3(<<'END_SOLUTION'));
-$PAR
-
-$SOL
-
-We have \(f(x)=\sec^{$c}x\).  We estimate the integral \( \int^{\frac{\pi}{$d}}_{$a} \sec^{$c}x\, dx \) 
-using Trapezoidal Rule with $n subdivisions. Since \(n=$n\),
-\[\Delta x=\frac{\pi}{$nd}\]
-\[x_i=i\Delta x=i\frac{\pi}{$nd}\:(i=0,\ldots,$n)\]
-\[y_i=f(i\Delta x)= \sec^{$c}\left (i\frac{\pi}{$nd})\right)\]
-\[
-\begin{array}{ll}
-T_{$n}=&\frac12\Delta x(y_0 +2y_1+2y_2
-\{my $str='';
-foreach $i(2..($n/2-1)){
-  $str=$str.'\cr &\qquad\qquad +2y_{'.(2*$i-1).'}+2y_{'.(2*$i).'}';
-}
-$str=$str.'\cr & \qquad\qquad + 2y_{'.($n-1).'}+y_{'.($n).'})';
-$str\}
-\end{array}\]
-We have the table of approximations:
-\{put_table\}
-
-From this, \(T_{$n}\) is \(\frac{\pi}{$tnd}\)
-of the sum of the last column in the above table.
-$BR 
-
-Thus, 
-\[
-\begin{array}{lcl} 
-T_{$n}& = & \frac{\pi}{$tnd}(
-\{my $str=''.Real(myfunc($a)).' + ';
-foreach $i(1..($n/2-1)){
-  $str=$str.'\cr & & + '.Real((2*myfunc($a+(2*$i-1)*$delta))).'+'.Real((2*myfunc($a+(2*$i)*$delta)));
-}
- $str=$str.'\cr & & + '.Real((2*myfunc($a+($n-1)*$delta))).'+'.Real((myfunc($a+($n)*$delta))).')';
-\}
-$str \cr
-& = & $sum 
-\end{array} \] 
-
-Similarly,
-\[m_i=\frac{(2i-1)\pi}{$tnd}\:(i=1,\ldots,$n)\]
-\[z_i=f(m_{i})=\sec ^{$c}\left(\frac{(2i-1)\pi}{$tnd}\right)\]
-
-\[
-\begin{array}{ll}
-M_{$n}=&\Delta x(z_1+z_2
-\{my $str='';
-foreach $i(2..($n/2-1)){
-  $str=$str.'\cr &\qquad\qquad +z_{'.(2*$i-1).'}+z_{'.(2*$i).'}';
-}
-$str=$str.'\cr & \qquad\qquad + z_{'.($n-1).'}+z_{'.($n).'})';
-$str\}
-\end{array}\]
-We have the table of approximations:
-\{put_mtable\}
-
-From this, \(M_{$n}\) is \(\frac{\pi}{$nd}\)
-of the sum of the last column in the above table.
-$BR 
-
-Thus, 
-\[
-\begin{array}{lcl} 
-M_{$n}& = & \frac{\pi}{$nd}(
-\{my $str=''.Real((myfunc($a+0.5*$delta))).'+';
-foreach $i(1..($n/2-1)){
-  $str=$str.'\cr & & + '.Real((myfunc($a+(2*$i-.5)*$delta))).'+'.Real((myfunc($a+(2*$i+.5)*$delta)));
-}
- $str=$str.'\cr & & + '.Real((myfunc($a+($n-.5)*$delta))).')';
-\}
-$str \cr
-& = & $msum 
-\end{array} \] 
-
-
-END_SOLUTION
-
+END_PGML_SOLUTION
 
 ENDDOCUMENT();
-
-

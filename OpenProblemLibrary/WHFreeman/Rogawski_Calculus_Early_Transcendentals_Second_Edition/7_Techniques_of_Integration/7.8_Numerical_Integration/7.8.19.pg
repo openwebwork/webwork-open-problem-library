@@ -14,132 +14,79 @@
 ## KEYWORDS('calculus', 'integration', 'integral', 'numerical', 'numerical integration')
 
 DOCUMENT();
-loadMacros(
-  "PGstandard.pl",
-  "PGchoicemacros.pl",
-  "Parser.pl",
-  "freemanMacros.pl",
-  "PGcourse.pl"
-);
-$context = Context();
+loadMacros('PGstandard.pl', 'PGML.pl', 'PGcourse.pl');
 
-TEXT(beginproblem());
+Context('Numeric');
 
-#($a, $b, $ans) = @{ list_random([],
-#                                []
-#) };
+do {
+    $a = random(1, 4);
+    $b = random(2, 6);
+} until $b > $a;
 
-$a = Real(random(1, 2, 1));
-$b = Real(random($a + 2, $a + 4, 1));
+$n  = random(6, 12, 2);
+$dx = ($b - $a) / $n;
 
-$c = Real(random(2, 4, 1));
+$c = Real(random(2, 4));
 
 $f = Formula("$c * ln(x)")->reduce();
-$k2 = 1;
 
-$N = 8;
-
-$dx = Formula("($b - $a) / $N")->reduce();
-
-$t_ans = Formula("0");
-$t_ans += $f->eval(x=>$a) + $f->eval(x=>$b);
-for ($j = 1; $j < $N; $j++)
-{
-    $t_ans += 2 * $f->eval(x=>($a + $j * $dx->eval()));
-}
-$t_ans *= Formula("(1 / 2) * $dx");
-
-$m_ans = Formula("0");
-for ($j = 1; $j <= $N; $j++)
-{
-    $m_ans += $f->eval(x=>($a + ($j - (1.0/2.0)) * $dx->eval()));
-}
-$m_ans *= $dx;
-
-$s_ans = Formula("0");
-@s_list = ();
-$multiplier = 1;
-for ($j = 0; $j <= $N; $j++)
-{
-    $s_ans += $multiplier * $f->eval(x=>($a + $j * $dx->eval()));
-    $s_list[$j] = $multiplier * $f->substitute(x=>($a + $j * $dx->eval()));
-
-    if ($multiplier == 4)
-    {
-        $multiplier = 2;
-    } else
-    {
-        $multiplier = 4;
-    }
-    if ($j == $N - 1)
-    {
-        $multiplier = 1;
-    }
-}
-$s_ans *= Formula("(1/3) * $dx");
-
-$t_err = ($k2 * ($b - $a)**3) / (12 * $N**2);
-$m_err = ($k2 * ($b - $a)**3) / (24 * $N**2);
-
-@e = ();
-for ($i = 0; $i <= $N; $i++)
-{
-    $e[$i] = $a + $dx->eval() * $i;
+$sumS = 0;
+for my $k (0 .. $n / 2) {
+    $sumS += $f->eval(x => $a + $dx * $k) + 4 *
+        $f->eval(x => $a + $dx * ($k + 1) + $f->eval(x => $a + $dx * ($k + 2)));
 }
 
-@m = ();
-for ($i = 1; $i <= $N; $i++)
-{
-    $m[$i - 1] = $a + $dx->eval() * ($i - (1/2));
+$simp = $sumS * $dx / 3;
+
+BEGIN_PGML
+
+Calculate the integral approximation [` S_{[$n]} `] for [`` \int^{[$b]}_{[$a]} [$f] \, dx. ``]
+
+    [` S_{[$n]}= \; `] [_]{$simp}
+END_PGML
+
+$simp_rows = [
+    map { [
+        $_,
+        Real($a + $dx * $_),
+        Real($f->eval(x => $a + $dx * $_)),
+        $_ % $n == 0 ? 1 : $n % 2 == 0 ? 4 : 2,
+        Real(
+            ($_ % $n == 0 ? 1 : $n % 2 == 0 ? 4 : 2) *
+                $f->eval(x => $a + $dx * $_)
+        )
+    ] } (0 .. $n)
+];
+
+BEGIN_PGML_SOLUTION
+Let [``f(x)= [$f]``]. We take the estimate of the integral using [`S_{[$n]}`], the Simpson's Rule estimate of the integral with [$n] subdivisions. Since [`n=[$n]`],
+[```\Delta x=\frac{[$b]-[$a]}{[$n]}=\frac{[@ $b-$a @]*}{[$n]}```]
+[```x_i=[$a]+i\Delta x=[$a]+i\frac{[@ $b-$a @]*}{[$n]}\:(i=0,\ldots,[$n])```]
+[```y_i=f([$a]+i\Delta x)=[$c]\ln\left([$a]+i\frac{[@ $b-$a @]*}{[$n]}\right)```]
+[```
+\begin{aligned}
+S_{[$n]}=&\frac13\Delta x(y_0 +4y_1+2y_2
+[@ my $str='';
+foreach $i(2..($n/2-1)){
+  $str=$str.'\cr &\qquad\qquad +4y_{'.(2*$i-1).'}+2y_{'.(2*$i).'}';
 }
+$str=$str.'\cr & \qquad\qquad + 4y_{'.($n-1).'}+y_{'.($n).'})';
+$str @]*
+\end{aligned}```]
+We have the table of approximations:
+[@ put_table @]*
 
-@t_list = ();
-for ($i = 0; $i <= $N; $i++)
-{
-    $t_list[$i] = $f->substitute(x=>$e[$i]);
-    if ($i != 0 && $i != $N)
-    {
-        $t_list[$i] *= 2;
-    }
-}
+[#
+        [.[`i`].][.[`x_i`].][.[`y_i`].] [.[`k_i`].] [.[`k_i y_i.]*{headerrow => 1}
+        [..]*{rows => $simp_rows}
+        [. Total .]{colspan => 4}[. [$sumS] .]
+    #]
 
-@m_list = ();
-for ($i = 0; $i < $N; $i++)
-{
-    $m_list[$i] = $f->substitute(x=>$m[$i]);
-}
+From this, [`S_{[$n]}`] is [``\frac{\Delta x}{3} = \frac{[@ $b-$a @]*}{[@ 3*$n @]*}``]
+of the sum of the last column in the above table.
 
-Context()->texStrings;
-BEGIN_TEXT
-\{ textbook_ref_exact("Rogawski ET 2e", "7.8","19") \}
-$PAR
-Calculate the integral approximation \( S_{$N} \) for
-$PAR
-\( \int^{$b}_{$a} $f \, dx \).
-$PAR
-\( S_{$N} \) = \{ans_rule()\}
-END_TEXT
-Context()->normalStrings;
+[``` S_{[$n]} = \frac{[$b-$a]}{[$n*3]} \left([$sumS]\right) = [$simp].```]
 
-ANS($s_ans->cmp);
-
-
-Context()->texStrings;
-SOLUTION(EV3(<<'END_SOLUTION'));
-$PAR
-$SOL
-$PAR
-Let \( f(x) = $f \).  We divide [$a, $b] into $N subintervals of width
-$PAR
-\( \Delta x = \frac{$b - $a}{$N} = $dx \)
-$PAR
-with endpoints \( x_i \) = \{join(", ", @e)\}.  With this data, we get
-$PAR
-\(S_{$N} = \frac{1}{3} \Delta x \left( f(x_0) + 4 f(x_1) + 2 f(x_2) + ... + 4 f(x_{N-3}) + 2 f(x_{N-2}) + 4 f(x_{N-1}) + f(x_N) \right) = \)
-$PAR
-\( \frac{1}{3} \cdotp $dx \left( \{ join(" + ", @s_list) \} \right) = $s_ans \)
-END_SOLUTION
+END_PGML_SOLUTION
 
 ENDDOCUMENT();
-
-
